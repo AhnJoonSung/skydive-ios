@@ -65,7 +65,38 @@ patch('Vendor/idevice/idevice/src/remote_pairing/responder.rs', [
 patch('Rust/DeviceHubFFI/src/protocol.rs',[
 ('    let deadline = tokio::time::sleep(Duration::from_secs(120));\n    tokio::pin!(deadline);\n',''),
 ("                _ = &mut deadline => break 'probe Ok(()),\n",""),
-('            tokio::time::sleep(Duration::from_secs(1)).await;\n            Ok::<(), PublicFailure>(())','            tokio::time::sleep(Duration::from_millis(65)).await;\n            Ok::<(), PublicFailure>(())'),
+('''    tokio::time::sleep(Duration::from_millis(300)).await;
+    controls.enable_input();
+    emitter.input_ready()?;
+    let mut cleanup = InputCleanupState::default();
+    let result = 'probe: loop {''','''    // Open the screen service during the required keyboard settling time.
+    let ready_at = tokio::time::Instant::now() + Duration::from_millis(300);
+    let mut screen = open_screenshot_service(readiness, adapter, handshake).await?;
+    tokio::time::sleep_until(ready_at).await;
+    controls.enable_input();
+    emitter.input_ready()?;
+    let mut cleanup = InputCleanupState::default();
+    let input_changed = tokio::sync::Notify::new();
+    let mut follow_up = false;
+    let result = 'probe: loop {'''),
+('            tokio::time::sleep(Duration::from_secs(1)).await;', '''            // Never cancel a screen read. A successful input wakes the idle
+            // wait and allows the next two captures to run back-to-back.
+            if follow_up {
+                follow_up = false;
+            } else {
+                tokio::select! {
+                    _ = input_changed.notified() => follow_up = true,
+                    _ = tokio::time::sleep(Duration::from_millis(65)) => (),
+                }
+            }'''),
+('''                        break 'probe Err(failure);
+                    }
+                }
+                outcome = &mut capture''','''                        break 'probe Err(failure);
+                    }
+                    input_changed.notify_one();
+                }
+                outcome = &mut capture'''),
 ('                     ControlCommand::ReleaseAllInput)','''                     ControlCommand::HardwareButton(crate::model::HardwareButtonIntent {
                          button: DhHardwareButton::Home, phase: DhButtonPhase::Tap
                      }) | ControlCommand::ReleaseAllInput)'''),
@@ -78,8 +109,6 @@ async fn read_probe_frame(
 ) -> Result<crate::png::PngDimensions, PublicFailure> {
     let screenshot = stage(
         SCREENSHOT_TIMEOUT,'''),
-("    let result = 'probe: loop {", """    let mut screen = open_screenshot_service(readiness, adapter, handshake).await?;
-    let result = 'probe: loop {"""),
 ('            let dimensions = capture_screenshot(readiness, adapter, handshake, emitter).await?;', '''            // Reuse the service between frames. Reconnect if iOS closes it.
             let dimensions = match read_probe_frame(&mut screen, emitter).await {
                 Ok(frame) => frame,

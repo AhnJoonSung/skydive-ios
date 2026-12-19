@@ -5,10 +5,10 @@ struct SessionPreview: Equatable {
     let title: String
     let detail: String
 
-    init(paused: Bool, ready: Bool, quiet: Bool, issue: ControlIssue?, note: SessionNote?, hidden: Bool) {
+    init(paused: Bool, ready: Bool, quiet: Bool, issue: ControlIssue?, note: SessionNote?, hidden: Bool, compact: Bool = false) {
         if paused {
             title = "Paused"
-            detail = "Open Skydive to resume"
+            detail = compact ? "Resume in app" : "Open Skydive to resume"
         } else if let issue {
             title = "Skydive"
             detail = issue.title
@@ -19,7 +19,7 @@ struct SessionPreview: Equatable {
             case .progress: "Working"
             case .done: "Done"
             }
-            detail = hidden ? "Open Skydive to read" : note.preview.text
+            detail = hidden ? (compact ? "Read in app" : "Open Skydive to read") : note.preview.text
         } else {
             title = "Skydive"
             detail = quiet ? "No sound detected" : ready ? "Listening" : "Connecting…"

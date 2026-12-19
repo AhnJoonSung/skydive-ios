@@ -17,7 +17,7 @@
 Skydive lets you talk to your iPhone across apps. It shares the screen and microphone with OpenAI, then translates the assistant’s commands into taps, swipes, typing, and Home presses. Once you’ve installed and paired the app, you can unplug the Mac.
 
 > [!NOTE]
-> **Unofficial iOS client · v0.30.0 · Build 78**<br>
+> **Unofficial iOS client · v0.30.0 · Build 79**<br>
 > This independent project has no affiliation with or endorsement from OpenAI or Apple. It requires a ChatGPT account with Skydive access. The connection is experimental, and service changes can break sign-in or live sessions.
 
 ## First session
@@ -93,11 +93,13 @@ For a fixed alarm routine, create a shortcut called **Skydive Alarms** in Apple 
 
 ### Small window
 
-After connecting, tap **Small window** before leaving Skydive. The Picture in Picture window shows microphone levels, status and a short reply. Anyone looking at the screen can see the preview. **Hide reply previews** also hides text here. Tap the window to reveal the iOS controls.
+After connecting, tap **Small window** before leaving Skydive. The compact layout shows a single line of text. Turn off **Settings → Quick start & small window → Compact preview** for the taller layout. iOS controls the final dimensions. Pinch to shrink, or swipe the window off either side to hide it while sharing continues. The Picture in Picture window shows microphone levels, status and a short reply. Anyone looking at the screen can see the preview. **Hide reply previews** also hides text here. Tap the window to reveal the iOS controls.
 
 Pause stops screen and microphone sharing. Restore the app and tap **Resume** to restart sharing. Restoring the window alone keeps the current session state. Closing it or replacing it with another video ends the session. If PiP is unavailable, use the in-app controls.
 
 ### Starting with Back Tap or the Action Button
+
+In **Settings → Quick start & small window**, open the Skydive page in Shortcuts. For a floating launcher, open **AssistiveTouch** from the same page in Skydive, turn it on and assign your saved shortcut to Double Tap. The launcher does not display replies.
 
 On iPhone 13, save a shortcut containing the **Start Skydive** action in Shortcuts. Go to **Settings → Accessibility → Touch → Back Tap** and assign the saved shortcut to Double Tap or Triple Tap.
 

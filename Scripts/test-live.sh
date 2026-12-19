@@ -23,6 +23,10 @@ for kind in [SessionNote.Kind.reply, .done, .progress, .help] {
     precondition(sessionPreview(privateMessage, paused: true).detail == "Open Skydive to resume")
     precondition(sessionPreview(privateMessage, issue: .touch).detail == ControlIssue.touch.title)
 }
+precondition(SessionPreview(paused: true, ready: false, quiet: false, issue: nil,
+                            note: nil, hidden: false, compact: true).detail == "Resume in app")
+precondition(SessionPreview(paused: false, ready: true, quiet: false, issue: nil,
+                            note: SessionNote(.reply, "secret"), hidden: true, compact: true).detail == "Read in app")
 precondition(sessionPreview(nil).detail == "Listening")
 precondition(sessionPreview(SessionNote(.reply, String(repeating: "가", count: 200))).detail.utf8.count <= 240)
 var cursor = GlideCursor(width:720,height:1500)
@@ -215,7 +219,11 @@ precondition(!feedback.accepts(arrival:8,kind:"computer.click"))
 feedback.published(at:8.1)
 precondition(!feedback.accepts(arrival:8,kind:"computer.click"))
 precondition(feedback.accepts(arrival:8.2,kind:"computer.click"))
+feedback.began(at:lift,tap:true,target:CGPoint(x:0.4,y:0.5))
+precondition(!feedback.canSample(previous:lift-0.1,frame:lift+0.19))
+precondition(feedback.canSample(previous:lift+0.14,frame:lift+0.26))
 feedback.began(at:lift,tap:true,target:CGPoint(x:0.9,y:0.5))
+precondition(feedback.canSample(previous:lift-0.1,frame:lift+0.19))
 precondition(!feedback.ready(previous:lift-0.1,frame:lift+0.19))
 precondition(feedback.ready(previous:lift-0.1,frame:lift+0.19,switchChanged:true))
 precondition(!feedback.ready(previous:lift-0.1,frame:lift+0.05,switchChanged:true))

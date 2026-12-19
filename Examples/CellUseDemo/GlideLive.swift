@@ -61,7 +61,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     private(set) var active = false
     private(set) var connected = false
     private(set) var message = ""
-    private(set) var note: SessionNote?
+    private(set) var note: SessionNote? { didSet { picture.replyChanged() } }
     private var lastHelp: (text:String, time:Double)?
     private var lastServerReplyAt = -Double.infinity
     private var noteExpiry: Task<Void,Never>?

@@ -16,15 +16,16 @@ struct SessionPictureView: View {
     @ObservedObject var picture: SessionPicture
     let live: GlideLive
     let height: CGFloat
+    @AppStorage("picture.compact") private var compact = true
 
     var body: some View {
         VStack(spacing: 8) {
             PictureSource(picture: picture)
-                .frame(width: height * 2, height: height)
+                .frame(width: height * 2, height: compact ? height * 128 / 240 : height)
                 .clipShape(RoundedRectangle(cornerRadius: 18))
                 .accessibilityHidden(true)
             if picture.phase.visible {
-                Text("Closing the window ends sharing.").font(.footnote)
+                Text("Pinch to shrink · Slide aside to hide · Close to stop").font(.footnote)
             } else if !live.paused {
                 Button { picture.start() } label: {
                     Label("Small window", systemImage: "pip.enter")
@@ -38,7 +39,7 @@ struct SessionPictureView: View {
                 }
             }
         }
-        .onAppear { picture.prepare(live) }
+        .onAppear { picture.prepare(live, compact: compact) }
     }
 }
 
@@ -54,8 +55,14 @@ final class SessionPicture: NSObject, ObservableObject, @MainActor AVPictureInPi
     private let clock = AVSampleBufferRenderSynchronizer()
     private lazy var receiver = clock.sampleBufferReceiver(adding: surface.display.sampleBufferRenderer)
 
-    func prepare(_ live: GlideLive) {
+    private var compact = true
+    private var previous: SessionPreview?
+    private var previousLevels = [Int]()
+    private var lastDraw = -Double.infinity
+
+    func prepare(_ live: GlideLive, compact: Bool) {
         guard controller == nil, live.connected else { return }
+        self.compact = compact
         self.live = live
         let source = AVPictureInPictureController.ContentSource(
             sampleBufferDisplayLayer: surface.display, playbackDelegate: self)
@@ -89,6 +96,11 @@ final class SessionPicture: NSObject, ObservableObject, @MainActor AVPictureInPi
         controller.startPictureInPicture()
     }
 
+    func replyChanged() {
+        guard let live, phase.visible || phase == .starting || UIApplication.shared.applicationState == .active else { return }
+        render(live)
+    }
+
     func refreshPlayback() {
         guard let live else { return }
         render(live)
@@ -110,6 +122,9 @@ final class SessionPicture: NSObject, ObservableObject, @MainActor AVPictureInPi
         }
         phase = .inline
         meter = VoiceMeter()
+        previous = nil
+        previousLevels = []
+        lastDraw = -.infinity
     }
 
     func pictureInPictureControllerDidStartPictureInPicture(_ pip: AVPictureInPictureController) {
@@ -160,18 +175,25 @@ final class SessionPicture: NSObject, ObservableObject, @MainActor AVPictureInPi
     private func render(_ live: GlideLive) {
         let preview = SessionPreview(paused: live.paused, ready: live.audioReady, quiet: live.quietInput,
                                      issue: live.issue, note: live.note,
-                                     hidden: UserDefaults.standard.bool(forKey: "replies.private"))
+                                     hidden: UserDefaults.standard.bool(forKey: "replies.private"), compact: compact)
         let levels = meter.sample(live.pictureWaveform)
+        let now = ProcessInfo.processInfo.systemUptime
+        guard preview != previous || levels != previousLevels || now - lastDraw >= 1 else { return }
         if let sample = sample(preview, levels: levels, paused: live.paused) {
-            if case .cancelledDueToFlushRequiredToResume = receiver.enqueueImmediately(sample) {
-                receiver.flush()
+            switch receiver.enqueueImmediately(sample) {
+            case .enqueued:
+                previous = preview
+                previousLevels = levels
+                lastDraw = now
+            case .cancelledDueToFlushRequiredToResume: receiver.flush()
+            default: break
             }
         }
     }
 
     // Only render the session card. No screenshots or microphone samples enter this layer.
     private func sample(_ preview: SessionPreview, levels: [Int], paused: Bool) -> CMReadySampleBuffer<CMSampleBuffer.DynamicContent>? {
-        let width = 480, height = 240
+        let width = 480, height = compact ? 128 : 240
         let attributes = CVPixelBufferCreationAttributes(pixelFormatType: .init(rawValue: kCVPixelFormatType_32BGRA),
             size: .init(width: width, height: height), compatibility: [.cgBitmapContext, .ioSurfaceCoreAnimation])
         guard var image = try? CVMutablePixelBuffer(attributes) else { return nil }
@@ -191,14 +213,14 @@ final class SessionPicture: NSObject, ObservableObject, @MainActor AVPictureInPi
             let tint = paused ? UIColor.systemOrange : UIColor(red: 0.42, green: 0.90, blue: 0.89, alpha: 1)
             tint.setFill()
             for (i, level) in levels.enumerated() {
-                let bar = CGFloat(10 + min(level, 8) * 5)
-                UIBezierPath(roundedRect: CGRect(x: 28 + CGFloat(i * 14), y: 49 - bar / 2,
+                let bar = CGFloat(10 + min(level, 8) * (compact ? 4 : 5))
+                UIBezierPath(roundedRect: CGRect(x: 28 + CGFloat(i * 14), y: (compact ? 35 : 49) - bar / 2,
                                                   width: 9, height: bar), cornerRadius: 5).fill()
             }
-            (preview.title as NSString).draw(at: CGPoint(x: 112, y: 27), withAttributes: [
+            (preview.title as NSString).draw(at: CGPoint(x: 112, y: compact ? 13 : 27), withAttributes: [
                 .font: UIFont.systemFont(ofSize: 34, weight: .semibold), .foregroundColor: tint])
-            let font = UIFont.systemFont(ofSize: preview.detail.count > 18 ? 37 : 45, weight: .bold)
-            (preview.detail as NSString).draw(with: CGRect(x: 26, y: 80, width: 428, height: 138),
+            let font = UIFont.systemFont(ofSize: compact ? 41 : (preview.detail.count > 18 ? 37 : 45), weight: .bold)
+            (preview.detail as NSString).draw(with: CGRect(x: 26, y: compact ? 60 : 80, width: 428, height: compact ? 56 : 138),
                 options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
                 attributes: [.font: font, .foregroundColor: UIColor.white], context: nil)
             return true
