@@ -7,6 +7,24 @@ swiftc -swift-version 6 -emit-module -emit-library -module-name CellUse Sources/
 cat > "$tmp/main.swift" <<'SWIFT'
 import Foundation
 import CellUse
+precondition(PicturePhase.floating.endsSessionOnDismissal)
+for phase in [PicturePhase.inline, .starting, .unavailable, .restoring] {
+    precondition(!phase.endsSessionOnDismissal)
+}
+func sessionPreview(_ note: SessionNote?, hidden: Bool = false, paused: Bool = false,
+                    issue: ControlIssue? = nil) -> SessionPreview {
+    SessionPreview(paused: paused, ready: true, quiet: false, issue: issue, note: note, hidden: hidden)
+}
+for kind in [SessionNote.Kind.reply, .done, .progress, .help] {
+    let privateMessage = SessionNote(kind, "private message")
+    precondition(sessionPreview(privateMessage).detail == "private message")
+    precondition(sessionPreview(privateMessage, hidden: true).detail == "Open Skydive to read")
+    precondition(sessionPreview(privateMessage, paused: true).title == "Paused")
+    precondition(sessionPreview(privateMessage, paused: true).detail == "Open Skydive to resume")
+    precondition(sessionPreview(privateMessage, issue: .touch).detail == ControlIssue.touch.title)
+}
+precondition(sessionPreview(nil).detail == "Listening")
+precondition(sessionPreview(SessionNote(.reply, String(repeating: "가", count: 200))).detail.utf8.count <= 240)
 var cursor = GlideCursor(width:720,height:1500)
 @MainActor func check(_ json:String, _ expected:PhoneAction?) throws {
     let command = try JSONSerialization.jsonObject(with:Data(json.utf8)) as! [String:Any]
@@ -312,5 +330,5 @@ precondition(dispatch.canPublishWaveform(now:15.0,feedback:nil,sharingActive:tru
 dispatch.finishLoop(generation:wavePlan.generation) // Stale generation is ignored.
 print("Island routing, privacy, repeated answers, async storage, fast-path dispatch and priority scheduling passed")
 SWIFT
-swiftc -swift-version 6 -I "$tmp" -L "$tmp" -lCellUse -Xlinker -rpath -Xlinker "$tmp" Examples/SharedBrand/SessionNote.swift Examples/CellUseDemo/{GlideAccount,AccountUsage,GlideCommands,BrowserLogin,ReplyPipeline}.swift "$tmp/main.swift" -o "$tmp/check"
+swiftc -swift-version 6 -I "$tmp" -L "$tmp" -lCellUse -Xlinker -rpath -Xlinker "$tmp" Examples/SharedBrand/SessionNote.swift Examples/CellUseDemo/{GlideAccount,AccountUsage,GlideCommands,BrowserLogin,ReplyPipeline,SessionPreview}.swift "$tmp/main.swift" -o "$tmp/check"
 "$tmp/check" "$tmp/reply-store"

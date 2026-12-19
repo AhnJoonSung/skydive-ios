@@ -152,6 +152,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         didSet { activity.setIssue(issue) }
     }
     private(set) var inputs = 0
+    @ObservationIgnored let picture = SessionPicture()
+    var pictureWaveform: UInt64 { streaming ? capture?.waveformSnapshot ?? 0 : 0 }
     @ObservationIgnored private let activity = SessionActivity()
     private var run: Task<Void,Never>?
     private var pump: Task<Void,Never>?
@@ -247,6 +249,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
             audioFailed()
             return
         }
+        picture.refreshPlayback()
         diagnostics.sharing(true)
         acceptingNotesSince = ProcessInfo.processInfo.systemUptime
         issue = nil
@@ -372,6 +375,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         diagnostics.sharing(false)
         clearNotes()
         issue = nil
+        picture.refreshPlayback()
         activity.update(.paused)
         message = "Your screen and microphone are off."
     }
@@ -407,6 +411,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         case .confirmation: .confirmation
         default: nil
         }
+        picture.end()
         activity.end(issue:failureIssue)
         issue = nil
         diagnostics.finish(end)

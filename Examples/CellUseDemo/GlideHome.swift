@@ -1,4 +1,5 @@
 import SwiftUI
+import AVKit
 import SafariServices
 import UniformTypeIdentifiers
 
@@ -159,11 +160,16 @@ struct GlideHome: View {
                     }
                 Spacer(minLength:compact ? 12 : 30)
                 let d = min(orbSize,geo.size.width*0.46,geo.size.height*(compact ? 0.15 : 0.25))
-                SkydiveBloom(size:d,listening:live.streaming,
-                             visible:!setup && !settings && page == nil && !share && !authorize)
-                    .scaleEffect(reduceMotion ? 1 : (live.streaming ? 1.055 : (live.active || reconnect != nil ? 0.96 : 1)))
-                    .animation(reduceMotion ? nil : .spring(duration:0.45,bounce:0.19),value:live.streaming)
-                    .animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:live.active || reconnect != nil)
+                if live.connected && AVPictureInPictureController.isPictureInPictureSupported() {
+                    SessionPictureView(picture: live.picture, live: live,
+                                       height: min(geo.size.width * 0.36, geo.size.height * 0.16))
+                } else {
+                    SkydiveBloom(size:d,listening:live.streaming,
+                                 visible:!setup && !settings && page == nil && !share && !authorize)
+                        .scaleEffect(reduceMotion ? 1 : (live.streaming ? 1.055 : (live.active || reconnect != nil ? 0.96 : 1)))
+                        .animation(reduceMotion ? nil : .spring(duration:0.45,bounce:0.19),value:live.streaming)
+                        .animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:live.active || reconnect != nil)
+                }
                 Text(title).font(.system(size:30,weight:.bold)).tracking(-0.9).padding(.top,compact ? 16 : 40)
                     .contentTransition(.opacity)
                     .animation(reduceMotion ? nil : .easeInOut(duration:0.2),value:title)
@@ -371,18 +377,23 @@ private struct SkydiveSettings: View {
                     }
                     NavigationLink {
                         Form {
-                            Section("Set up the Action Button") {
+                            Section("Back Tap · including iPhone 13") {
+                                Text("1. In Shortcuts, create and save a shortcut with the Start Skydive action.")
+                                Text("2. Open Settings → Accessibility → Touch → Back Tap.")
+                                Text("3. Choose Double Tap or Triple Tap and select your shortcut.")
+                            }
+                            Section("Action Button · supported models only") {
                                 Text("1. Open iPhone Settings and choose Action Button.")
                                 Text("2. Swipe to Shortcut, then tap Choose a Shortcut.")
                                 Text("3. Search for Start Skydive and select it.")
                             }
                             Section {
-                                Text("Press and hold the Action Button to open Skydive. Unlock your iPhone if asked.")
+                                Text("Use Back Tap or press and hold the assigned Action Button. Unlock your iPhone if asked.")
                                 Text("Once set up, this starts sharing your screen and microphone with OpenAI. Your sharing confirmation setting still applies.")
                             }
-                        }.navigationTitle("Action Button")
+                        }.navigationTitle("Quick start")
                     } label: {
-                        Label("Action Button",systemImage:"button.vertical.left.press")
+                        Label("Back Tap & Action Button",systemImage:"hand.tap")
                     }
                     NavigationLink { MicrophoneCheck() } label: {
                         Label("Test microphone",systemImage:"mic")
