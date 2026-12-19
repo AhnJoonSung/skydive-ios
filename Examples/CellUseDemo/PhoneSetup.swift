@@ -144,16 +144,18 @@ struct PhoneSetup: View {
         case .welcome, .starting:
             VStack(spacing:18) {
                 item("network","Local network","Tap Allow so Skydive can find this iPhone.")
-                item("shield","VPN configuration","Tap Allow to connect Skydive to this phone. This can replace another active VPN. Your regular internet traffic stays outside Skydive.")
+                item("shield","Local VPN after pairing","Skydive pauses its own VPN during pairing. After you pair, allow the local VPN for phone control. This can replace another active VPN.")
             }.card()
         case .pair, .pairing:
             if let code = model.pairingCode, stage == .pairing {
                 Text(code).font(.system(size:40,weight:.bold,design:.monospaced))
                     .tracking(4).minimumScaleFactor(0.65).lineLimit(1)
                     .foregroundStyle(.blue).privacySensitive().card()
+                Label(model.pairingSignal.state.message, systemImage: model.pairingSignal.state.icon)
+                    .font(.footnote).multilineTextAlignment(.center)
             }
             VStack(spacing:18) {
-                item("1.circle.fill","Open Settings","Go to Privacy & Security → Developer Mode.")
+                item("1.circle.fill","Open Settings","On this iPhone, go to Privacy & Security → Developer Mode and scroll down.")
                 item("2.circle.fill","Tap Pair with Skydive","If asked, enter your iPhone passcode first.")
                 item("3.circle.fill","Enter Skydive’s six digits","Return to Skydive after pairing. If you forget the code, switch back here to read it again.")
             }.card()
@@ -224,12 +226,6 @@ struct PhoneSetup: View {
         work = Task {
             if model.hasSession || model.agentRun != nil || model.initialized { await model.stop() }
             guard !Task.isCancelled else { return }
-            do { try await model.localConnection.connect(displayName:"Skydive") }
-            catch {
-                if !Task.isCancelled { fail("Allow Skydive to add a VPN configuration. If another VPN is active, pause it first.") }
-                return
-            }
-            guard !Task.isCancelled else { return }
             await model.prepare()
             guard !Task.isCancelled else { return }
             guard model.initialized else { fail("Turn on Wi-Fi and allow Local Network in Skydive’s settings.",settings:true); return }
@@ -243,8 +239,14 @@ struct PhoneSetup: View {
     private func pair() {
         stage = .pairing
         guard model.canStart else { fail("Please wait a moment and try again.",pair:true); return }
-        model.startPairing()
         work = Task {
+            do { try await model.localConnection.pauseForPairing() }
+            catch {
+                if !Task.isCancelled { fail("Could not pause the Skydive VPN. Disconnect it in Settings and try again.",pair:true) }
+                return
+            }
+            guard !Task.isCancelled else { return }
+            model.startPairing()
             let start = Date()
             while model.pairing {
                 let limit: TimeInterval = model.pairingCode == nil ? 20 : 120
@@ -257,6 +259,10 @@ struct PhoneSetup: View {
                 do { try await Task.sleep(for:.milliseconds(250)) } catch { return }
             }
             guard !Task.isCancelled else { return }
+            if model.pairingExpired && !model.pairedNow {
+                fail("iOS paused pairing in the background. Open Developer Mode first, then switch back right after you see the new code.",pair:true)
+                return
+            }
             guard model.pairedNow, let selected = model.justPairedDevice else {
                 explain("Pairing didn’t finish. Start again, select Skydive in Developer Mode and enter the new code promptly.",pair:true)
                 return
@@ -270,6 +276,14 @@ struct PhoneSetup: View {
         while model.backgrounded {
             do { try await Task.sleep(for:.milliseconds(200)) } catch { return }
         }
+        guard !Task.isCancelled else { return }
+        do { try await model.localConnection.connect(displayName:"Skydive") }
+        catch {
+            if !Task.isCancelled { fail("Pairing saved. Allow Skydive’s local VPN, then try again.") }
+            return
+        }
+        guard !Task.isCancelled else { return }
+        await model.refreshPairedDiscovery()
         do {
             try await model.waitForPhone(selected)
             returning = true

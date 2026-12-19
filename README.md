@@ -17,7 +17,7 @@
 Skydive lets you talk to your iPhone across apps. It shares the screen and microphone with OpenAI, then translates the assistant’s commands into taps, swipes, typing, and Home presses. Once you’ve installed and paired the app, you can unplug the Mac.
 
 > [!NOTE]
-> **Unofficial iOS client · v0.30.0 · Build 76**<br>
+> **Unofficial iOS client · v0.30.0 · Build 77**<br>
 > This independent project has no affiliation with or endorsement from OpenAI or Apple. It requires a ChatGPT account with Skydive access. The connection is experimental, and service changes can break sign-in or live sessions.
 
 ## First session
@@ -32,9 +32,9 @@ Skydive lets you talk to your iPhone across apps. It shares the screen and micro
 <details>
 <summary><strong>Pair this iPhone for the first time</strong></summary>
 
-In **Settings → Phone control**, tap **Start pairing**. Wait for six digits to appear before leaving Skydive. Open the iPhone’s **Settings → Privacy & Security → Developer Mode**, select **Skydive**, and enter the code. Keep it private.
+In **Settings → Phone control**, tap **Start pairing**. Skydive pauses its own VPN while pairing. Wait for the six digits and the local visibility check before leaving Skydive. The check detects the app’s Bonjour advertisement, but cannot verify the contents of Settings. Open the iPhone’s **Settings → Privacy & Security → Developer Mode**, select **Skydive**, and enter the code. Keep it private.
 
-Return to Skydive and tap **Done** when the screen and touch checks finish. Future sessions reuse the saved pairing.
+Return to Skydive, allow the local VPN for phone control, and tap **Done** when the screen and touch checks finish. Future sessions reuse the saved pairing.
 
 </details>
 
