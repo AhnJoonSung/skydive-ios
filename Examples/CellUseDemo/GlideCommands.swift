@@ -197,7 +197,9 @@ struct NavigationFeedback {
 
     func canSample(previous: Date, frame: Date) -> Bool {
         guard let pending else { return true }
-        if vertical || (tap && target != nil) {
+        // Only right-edge switches can use the first post-tap image.
+        // Other taps need a second capture, so avoid decoding the first PNG.
+        if vertical || (tap && (target?.x ?? 0) > 0.73) {
             return frame > previous && frame.timeIntervalSince(pending) >= 0.12
         }
         return ready(previous:previous,frame:frame)

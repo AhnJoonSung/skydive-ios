@@ -375,25 +375,8 @@ private struct SkydiveSettings: View {
                     Button { destination = .phone } label: {
                         Label("Phone control",systemImage:"iphone")
                     }
-                    NavigationLink {
-                        Form {
-                            Section("Back Tap · including iPhone 13") {
-                                Text("1. In Shortcuts, create and save a shortcut with the Start Skydive action.")
-                                Text("2. Open Settings → Accessibility → Touch → Back Tap.")
-                                Text("3. Choose Double Tap or Triple Tap and select your shortcut.")
-                            }
-                            Section("Action Button · supported models only") {
-                                Text("1. Open iPhone Settings and choose Action Button.")
-                                Text("2. Swipe to Shortcut, then tap Choose a Shortcut.")
-                                Text("3. Search for Start Skydive and select it.")
-                            }
-                            Section {
-                                Text("Use Back Tap or press and hold the assigned Action Button. Unlock your iPhone if asked.")
-                                Text("Once set up, this starts sharing your screen and microphone with OpenAI. Your sharing confirmation setting still applies.")
-                            }
-                        }.navigationTitle("Quick start")
-                    } label: {
-                        Label("Back Tap & Action Button",systemImage:"hand.tap")
+                    NavigationLink { QuickStartSettings() } label: {
+                        Label("Quick start & small window",systemImage:"hand.tap")
                     }
                     NavigationLink { MicrophoneCheck() } label: {
                         Label("Test microphone",systemImage:"mic")

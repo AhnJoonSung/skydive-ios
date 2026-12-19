@@ -95,6 +95,7 @@ actor SkydiveRenderer {
                 space:CGColorSpaceCreateDeviceRGB(),
                 bitmapInfo:CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
         context.setBlendMode(.copy)
+        context.interpolationQuality = .low
         context.draw(image,in:CGRect(x:0,y:0,width:width,height:height))
         context.flush()
         // Compare two distinct post-action captures. A short minimum gap
