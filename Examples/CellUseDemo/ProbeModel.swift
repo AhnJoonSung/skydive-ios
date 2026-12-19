@@ -19,6 +19,9 @@ final class ProbeModel {
     @ObservationIgnored let localConnection = CellUseTunnelController(
         providerBundleIdentifier: (Bundle.main.bundleIdentifier ?? "com.example.skydive") + ".tunnel")
     private(set) var advertising = false
+    private(set) var pairingExpired = false
+    @ObservationIgnored private var pairingVault: PairingPersistenceClient?
+    let pairingSignal = PairingSignal()
     private(set) var pairedNow = false
     private(set) var justPairedDevice: DeviceSummary?
     var phoneReady: Bool {
@@ -335,6 +338,7 @@ final class ProbeModel {
                 remoteTargetPolicy: .authenticatedDevices)
             let persistence = PairingPersistenceClient.live(
                 descriptor: .pairingVault(service: "\(Bundle.main.bundleIdentifier ?? "PhoneProbe").pairing"))
+            pairingVault = persistence
             client = DeviceHubClient.live(nativeSessions: native, configuration: configuration,
                 diagnostics: diagnostics.recorder, pairingPersistence: persistence)
             devices = try await client!.pairedDevices()
@@ -395,7 +399,10 @@ final class ProbeModel {
         pairedNow = false
         justPairedDevice = nil
         advertising = false
+        pairingExpired = false
         pairing = true
+        // Acquire runtime while still foregrounded, before showing the code.
+        beginBackgroundLease()
         evidence.stage(.pairing, generation: evidence.generation)
         message = "Open this iPhone’s Settings → Privacy & Security → Developer Mode and select Skydive."
         let generation = evidence.generation
@@ -403,6 +410,8 @@ final class ProbeModel {
             guard let self else { return }
             defer {
                 if self.evidence.generation == generation {
+                    self.pairingSignal.stop()
+                    self.advertising = false
                     self.pairing = false
                     self.pairingCode = nil
                     self.endBackgroundLease()
@@ -418,7 +427,11 @@ final class ProbeModel {
                     switch event {
                     case .advertising:
                         advertising = true
-                        message = "Pairing is discoverable. Open Developer Mode in Settings on this iPhone."
+                        if let id = try? await pairingVault?.loadOrCreateControllerIdentity().identifier.rawValue {
+                            guard !Task.isCancelled, evidence.generation == generation else { return }
+                            pairingSignal.observe(id)
+                        }
+                        message = "Pairing published. Open Developer Mode in Settings on this iPhone."
                     case .waitingForCodeEntry(let code):
                         // First event displays the fresh code before leaving the app.
                         // The second is the same challenge when Settings connects.
@@ -444,6 +457,14 @@ final class ProbeModel {
                 if !Task.isCancelled, evidence.generation == generation { fail(error) }
             }
         }
+    }
+
+    /// Availability takes a snapshot of known devices and verifies them via
+    /// the current route. Rebuild it once the pairing and tunnel are both ready.
+    func refreshPairedDiscovery() async {
+        await availability.stop()
+        guard !Task.isCancelled, !closing else { return }
+        startDiscovery()
     }
 
     /// Discovery is owned by the model, not the view task or report sheet.
@@ -723,7 +744,8 @@ final class ProbeModel {
             if returnedFromBackground { stopSequence("returnedToForegroundBeforeCompletion") }
             if returnedFromBackground, selectedGate.armed { disarmSelectedTap(status: "returnedBeforeTap") }
             if calculator.commandSubmitted && !calculator.resultVerified { calculator.status = "returnedBeforeVerification" }
-            endBackgroundLease()
+            // .inactive precedes .background when switching into Settings.
+            if !pairing { endBackgroundLease() }
             if !discoveryStoppedByUser { startDiscovery() }
         }
     }
@@ -739,6 +761,8 @@ final class ProbeModel {
         await availability.stop()
         let generation = evidence.generation
         pairingTask?.cancel()
+        await pairingTask?.value
+        pairingSignal.stop()
         connectTask?.cancel()
         probeTask?.cancel()
         eventsTask?.cancel()
@@ -925,6 +949,11 @@ final class ProbeModel {
                 guard let self, self.evidence.generation == generation else { return }
                 self.recordLifecycle(.backgroundLeaseExpired)
                 self.evidence.expireBackgroundLease(generation: generation)
+                if self.pairing {
+                    self.pairingExpired = true
+                    self.pairingCode = nil
+                    self.pairingSignal.stop()
+                }
                 self.pairingTask?.cancel()
                 self.connectTask?.cancel()
                 self.probeTask?.cancel()

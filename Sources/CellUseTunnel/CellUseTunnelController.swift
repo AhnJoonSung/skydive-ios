@@ -27,14 +27,8 @@ public final class CellUseTunnelController {
         cancelled = false
         defer { busy = false }
 
-        let saved = try await NETunnelProviderManager.loadAllFromPreferences()
-        try checkCancellation()
-        let matches = saved.filter {
-            ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier
-                == providerBundleIdentifier
-        }
-        guard matches.count <= 1 else { throw TunnelError.invalidConfiguration }
-        let manager = matches.first ?? NETunnelProviderManager()
+        let saved = try await savedProfile()
+        let manager = saved ?? NETunnelProviderManager()
         self.manager = manager
         let existing = manager.protocolConfiguration as? NETunnelProviderProtocol
         let existingConfiguration = try? TunnelConfiguration(providerValues: existing?.providerConfiguration)
@@ -76,6 +70,41 @@ public final class CellUseTunnelController {
         } catch {
             manager.connection.stopVPNTunnel()
             throw error
+        }
+    }
+
+    private func savedProfile() async throws -> NETunnelProviderManager? {
+        let saved = try await NETunnelProviderManager.loadAllFromPreferences()
+        try checkCancellation()
+        let matches = saved.filter {
+            ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier
+                == providerBundleIdentifier
+        }
+        guard matches.count <= 1 else { throw TunnelError.invalidConfiguration }
+        return matches.first
+    }
+
+    /// Pairable-host discovery runs before we need the local control route.
+    /// The extension may still be running after a host-app upgrade or relaunch.
+    public func pauseForPairing() async throws {
+        guard !busy else { throw TunnelError.operationInProgress }
+        guard !providerBundleIdentifier.isEmpty else { throw TunnelError.invalidConfiguration }
+        busy = true
+        cancelled = false
+        defer { busy = false }
+        let saved = try await savedProfile()
+        guard let profile = saved else { return }
+        manager = profile
+        switch profile.connection.status {
+        case .invalid, .disconnected: return
+        case .disconnecting: break
+        default: profile.connection.stopVPNTunnel()
+        }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        while profile.connection.status != .disconnected && profile.connection.status != .invalid {
+            try checkCancellation()
+            guard ContinuousClock.now < deadline else { throw TunnelError.connectionTimedOut }
+            try await Task.sleep(for: .milliseconds(100))
         }
     }
 
