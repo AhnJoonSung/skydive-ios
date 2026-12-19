@@ -17,7 +17,7 @@
 Skydive lets you talk to your iPhone across apps. It shares the screen and microphone with OpenAI, then translates the assistant’s commands into taps, swipes, typing, and Home presses. Once you’ve installed and paired the app, you can unplug the Mac.
 
 > [!NOTE]
-> **Unofficial iOS client · v0.30.0 · Build 77**<br>
+> **Unofficial iOS client · v0.30.0 · Build 78**<br>
 > This independent project has no affiliation with or endorsement from OpenAI or Apple. It requires a ChatGPT account with Skydive access. The connection is experimental, and service changes can break sign-in or live sessions.
 
 ## First session
@@ -91,7 +91,15 @@ For a fixed alarm routine, create a shortcut called **Skydive Alarms** in Apple 
 - **Your usage** · **Settings → Usage & history** shows available account limits and estimates the change during a session. Rounding, delayed updates and other activity can affect the estimate.
 - **Your safety** · A delivered tap can still hit the wrong target. Supervise actions, silence sensitive notifications and pause before opening private screens. Avoid purchases, passwords and destructive actions.
 
-### Starting with the Action Button
+### Small window
+
+After connecting, tap **Small window** before leaving Skydive. The Picture in Picture window shows microphone levels, status and a short reply. Anyone looking at the screen can see the preview. **Hide reply previews** also hides text here. Tap the window to reveal the iOS controls.
+
+Pause stops screen and microphone sharing. Restore the app and tap **Resume** to restart sharing. Restoring the window alone keeps the current session state. Closing it or replacing it with another video ends the session. If PiP is unavailable, use the in-app controls.
+
+### Starting with Back Tap or the Action Button
+
+On iPhone 13, save a shortcut containing the **Start Skydive** action in Shortcuts. Go to **Settings → Accessibility → Touch → Back Tap** and assign the saved shortcut to Double Tap or Triple Tap.
 
 On supported iPhones, open **Settings → Action Button → Shortcut → Choose a Shortcut** and select **Start Skydive**. Press and hold the button to launch the app. The shortcut requires local authentication and follows the same sign-in, setup and sharing preferences as the Start button. It leaves an active or paused session alone.
 
