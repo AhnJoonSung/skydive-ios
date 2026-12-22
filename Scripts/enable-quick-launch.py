@@ -18,4 +18,5 @@ if text.count(anchor) != 1 or text.count(select) != 1:
 text = text.replace(anchor, insert).replace(select, select + """
                 _ = &mut launches => unreachable!("launch worker never completes"),""")
 (src / 'quick_launch.rs').write_bytes((Path(__file__).resolve().parents[1] / 'Patches/quick-launch.rs').read_bytes())
-protocol.write_text(text + '\ninclude!("quick_launch.rs");\n')
+(src / 'capture_clock.rs').write_bytes((Path(__file__).resolve().parents[1] / 'Patches/capture-clock.rs').read_bytes())
+protocol.write_text(text + '\ninclude!("capture_clock.rs");\n' + '\ninclude!("quick_launch.rs");\n')

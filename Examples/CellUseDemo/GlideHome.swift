@@ -44,6 +44,7 @@ struct GlideHome: View {
     private var title: String {
         if reconnect != nil { return "Getting ready…" }
         if live.connected {
+            if live.cooling && !live.paused { return "Cooling down" }
             if let issue = live.issue { return issue.title }
             if live.paused { return "Paused" }
             if live.quietInput { return "No sound detected" }
@@ -64,6 +65,7 @@ struct GlideHome: View {
     }
     private var subtitle: String {
         if reconnect != nil { return "Keep your iPhone upright while Skydive connects." }
+        if live.cooling && !live.paused { return "Reduced capture rate. Sharing will stop if your iPhone stays hot." }
         if let issue = live.issue { return issue.hint }
         if live.active { return live.quietInput || live.paused ? live.message : live.note?.text ?? live.message }
         if account.busy {
@@ -104,6 +106,10 @@ struct GlideHome: View {
     private func startSession() {
         guard reconnect == nil, !live.active, account.signedIn else { return }
         problem = ""
+        guard !CaptureBudget.tooHot(ProcessInfo.processInfo.thermalState) else {
+            problem = "Let your iPhone cool down before starting a session."
+            return
+        }
         let tap = ProcessInfo.processInfo.systemUptime
         reconnect = Task { @MainActor in
             defer { reconnect = nil }
@@ -529,6 +535,12 @@ private struct RunDetails: View {
 
                     if let perf = run.performance {
                         Section {
+                            if let count = perf.screenshotsReceived {
+                                LabeledContent("Screenshots received", value: String(count))
+                            }
+                            if let heat = perf.peakThermalState, (0...3).contains(heat) {
+                                LabeledContent("Peak thermal state", value: ["Nominal", "Fair", "Serious", "Critical"][heat])
+                            }
                             if let span = perf.inputSpanMs {
                                 LabeledContent("First to last input",value:String(format:"%.2f s",Double(span)/1000))
                             }

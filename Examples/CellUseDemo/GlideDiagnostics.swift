@@ -3,7 +3,7 @@ import Foundation
 // Keep timings, app build and fixed categories only. No command payloads or message text.
 struct GlideReport: Codable, Sendable {
     enum End: String, Codable {
-        case stopped, setupInterrupted, connectionFailed, phoneDisconnected, channelClosed
+        case stopped, thermalLimit, setupInterrupted, connectionFailed, phoneDisconnected, channelClosed
         case serviceEnded, serviceError, confirmation, safetyBlocked, hangup, invalidEvent, replyFailed
     }
     enum Kind: String, Codable {
@@ -70,6 +70,8 @@ struct GlideReport: Codable, Sendable {
     var build: String?
     var usageChange: [AccountUsage.Change]?
     struct Performance: Codable {
+        var peakThermalState: Int?
+        var screenshotsReceived: Int?
         var rendered = 0, skipped = 0, renderMs = 0
         var batches = 0, frameWaitMs = 0, commandMs = 0, sleepMs = 0
         var inputFrames: Int?
@@ -112,6 +114,7 @@ struct GlideReport: Codable, Sendable {
 }
 
 @MainActor final class GlideDiagnostics {
+    private var initialFrameCount: Int?
     private let file: URL
     private let store = DiagnosticsStore()
     private var usageTask: Task<Void,Never>?
@@ -215,6 +218,7 @@ struct GlideReport: Codable, Sendable {
         lastReply = nil
         origin = uptime
         report = GlideReport()
+        initialFrameCount = nil
         report.startedAt = Date()
         report.build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String
         report.performance = .init()
@@ -242,6 +246,18 @@ struct GlideReport: Codable, Sendable {
             sharingSince = nil
             report.pauses += 1
             save()
+        }
+    }
+    func captureCount(_ total: Int) {
+        if initialFrameCount == nil { initialFrameCount = total }
+        let count = total - (initialFrameCount ?? total)
+        if count > (report.performance?.screenshotsReceived ?? -1) {
+            report.performance?.screenshotsReceived = count
+        }
+    }
+    func observeHeat(_ heat: ProcessInfo.ThermalState) {
+        if heat.rawValue > (report.performance?.peakThermalState ?? -1) {
+            report.performance?.peakThermalState = heat.rawValue
         }
     }
     func tick(unavailable: Bool) {

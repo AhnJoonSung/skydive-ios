@@ -8,6 +8,16 @@ import Foundation
     private var sessionActive = false
     private weak var trackedAudio: SkydiveAudio?
     private var waveform: Task<Void, Never>?
+    // On iPhone 13 the lock screen uses status text only. Keep replies and
+    // status updates, but don't run a 25 Hz meter just for the Dynamic Island.
+    private static let needsIslandMeter: Bool = {
+        var info = utsname()
+        guard uname(&info) == 0 else { return true }
+        let model = withUnsafeBytes(of: &info.machine) {
+            String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self)
+        }
+        return model != "iPhone14,5"
+    }()
     private var stateObserver: Task<Void, Never>?
     private var startRetry: Task<Void, Never>?
     private var pending: Task<Void, Never>?
@@ -189,7 +199,7 @@ import Foundation
     func follow(_ audio: SkydiveAudio) {
         trackedAudio = audio
         waveform?.cancel()
-        guard Self.isLive(current) else { return }
+        guard Self.needsIslandMeter, Self.isLive(current) else { return }
         waveform = Task { [weak self, weak audio] in
             var meter = VoiceMeter()
             var envelope = IslandEnvelope()

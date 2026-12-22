@@ -159,6 +159,37 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     private var pump: Task<Void,Never>?
     private var feedbackPump: Task<Void,Never>?
     private var heartbeat: Task<Void,Never>?
+    @ObservationIgnored private var budget = CaptureBudget()
+    @ObservationIgnored private var captureDelay: UInt32?
+    private(set) var cooling = false
+
+    private func setCaptureDelay(_ delay: UInt32) {
+        guard captureDelay != delay else { return }
+        captureDelay = delay
+        skydive_capture_delay(delay)
+    }
+
+    // Called by the session watchdog and synchronously at every transition.
+    private func tuneCapture(wake: Bool = false) {
+        guard connected else { return }
+        let process = ProcessInfo.processInfo
+        let now = process.systemUptime
+        let heat = process.thermalState
+        if wake { budget.wake(at: now) }
+        diagnostics.observeHeat(heat)
+        if let frameModel { diagnostics.captureCount(frameModel.receivedFrameCount) }
+        let hot = CaptureBudget.tooHot(heat)
+        if cooling != hot { cooling = hot }
+        switch budget.update(now: now, heat: heat, lowPower: process.isLowPowerModeEnabled,
+                             paused: !streaming, interaction: feedback.pending != nil || touching || scrollInFlight,
+                             levels: pictureWaveform) {
+        case .end:
+            stop("Sharing stopped to cool your iPhone. Try again after it cools.", .thermalLimit)
+        case .wait(let delay):
+            setCaptureDelay(delay)
+        }
+    }
+
     private var audioMonitor: Task<Void,Never>?
     private(set) var audioReady = false
     private(set) var quietInput = false
@@ -233,10 +264,16 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     func resume(_ model: ProbeModel) {
         guard connected, !leftApp, !armed, !model.backgrounded,
               let device, model.session?.id == device.id else { return }
+        guard !CaptureBudget.tooHot(ProcessInfo.processInfo.thermalState) else {
+            stop("Let your iPhone cool down before resuming.", .thermalLimit)
+            return
+        }
         transition = UUID()
         needsUnmute = false
         paused = false
         armed = true
+        tuneCapture(wake: true)
+        guard streaming else { return }
         shareAfter = Date()
         frameTime = .distantPast
         do {
@@ -363,6 +400,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         transition = UUID()
         cancelContact()
         armed = false
+        setCaptureDelay(0)
         paused = true
         frameGate.signal()
         shareAfter = .distantFuture
@@ -393,11 +431,16 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         frameGate.signal()
         frameTime = .distantPast
         cursor = GlideCursor(width:cursor.width,height:cursor.height)
-        if armed { shareAfter = Date().addingTimeInterval(0.25) }
+        if armed {
+            shareAfter = Date().addingTimeInterval(0.25)
+            tuneCapture(wake: true)
+        }
     }
 
     func stop(_ reason: String = "Session ended.", _ end: GlideReport.End = .stopped) {
         guard active else { return }
+        setCaptureDelay(0)
+        cooling = false
         launcher.cancelLaunch()
         if let audioObserver { NotificationCenter.default.removeObserver(audioObserver) }
         audioObserver = nil
@@ -451,6 +494,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
               let frame = model.latestFrame, frame.image.height > frame.image.width else {
             message = "Connect your iPhone in portrait first."; return
         }
+        budget = CaptureBudget()
+        captureDelay = nil
         active = true; message = "Connecting…"; device = session
         frameModel = model
         origin = ProcessInfo.processInfo.systemUptime
@@ -462,6 +507,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         let id = generation
         feedback = NavigationFeedback()
         diagnostics.start(at:origin,tappedAt:tappedAt)
+        diagnostics.captureCount(model.receivedFrameCount)
         usageAccount = account
         diagnostics.measureStart(meter)
         failure = .connectionFailed
@@ -546,6 +592,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         diagnostics.connected()
         connected = true
         resume(model)
+        guard streaming else { return }
         try Task.checkCancellation()
         let renderer = SkydiveRenderer(width:cursor.width,height:cursor.height)
         let (signals,signal) = AsyncStream<Void>.makeStream(bufferingPolicy:.bufferingNewest(1))
@@ -554,9 +601,13 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         // Wake faster while waiting for a post-action screenshot so responses arrive sooner.
         heartbeat = Task { [weak self] in
             while !Task.isCancelled {
+                guard let self, self.connected else { return }
+                self.tuneCapture()
+                guard self.connected else { return }
                 signal.yield(())
-                let fast = self.map { $0.feedback.pending != nil || Date() <= $0.shareAfter } ?? false
-                do { try await Task.sleep(for:fast ? .milliseconds(50) : .milliseconds(150),clock:.continuous) } catch { return }
+                let fast = self.feedback.pending != nil || Date() <= self.shareAfter
+                let interval = self.paused ? 1000 : (fast ? 50 : 150)
+                do { try await Task.sleep(for: .milliseconds(interval), clock: .continuous) } catch { return }
             }
         }
         pump = Task {
@@ -606,7 +657,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     guard let f = frame, f.metadata.receivedAt > processed else { continue }
                     let stamp = f.metadata.receivedAt
                     let prior = model.previousFrameTime
-                    guard !scrollInFlight, feedback.canSample(previous:prior,frame:stamp) else { continue }
+                    guard !scrollInFlight, stamp > lastAction,
+                          feedback.canSample(previous:prior,frame:stamp) else { continue }
                     let urgent = feedback.pending != nil || touching || frameTime <= max(lastAction,shareAfter)
                     guard pacing.shouldRender(stamp,urgent:urgent) else { continue }
                     let started = ProcessInfo.processInfo.systemUptime
@@ -623,7 +675,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                           leftApp == model.backgrounded, stamp > shareAfter,
                           model.inputReady, model.session?.id == device?.id,
                           data.readyState == .open, valid(f), model.latestFrame.map(valid) == true else { continue }
-                    guard !scrollInFlight, pending == feedback.pending, let result, feedback.ready(previous:prior,frame:stamp,switchChanged:result.switchChanged) else { continue }
+                    guard !scrollInFlight, stamp > lastAction, pending == feedback.pending,
+                          let result, feedback.ready(previous:prior,frame:stamp,switchChanged:result.switchChanged) else { continue }
                     pacing.rendered(duplicate:result.duplicate)
                     if result.moving {
                         processed = stamp
@@ -840,16 +893,20 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     issue = .oldView
                     throw GlideError("Waiting for a command based on the new screen.")
                 }
+                tuneCapture(wake: true)
+                guard streaming else { throw CancellationError() }
                 // The server can batch a tap and subsequent typing. Give the next
                 // frame time to arrive instead of rejecting all but the first input.
                 let until = ContinuousClock.now.advanced(by:.milliseconds(1200))
                 try await frameGate.wait(until:until) {
-                    frameTime <= max(lastAction,shareAfter) && transition == current
+                    (frameTime <= max(lastAction,shareAfter) || -frameTime.timeIntervalSinceNow >= 1.5)
+                        && transition == current
                 }
                 diagnostics.frameWait(since:began)
                 issue = transition != current ? .screenChanged : (!model.inputReady ? .inputUnavailable : .frameTimeout)
                 guard transition == current, streaming, leftApp == model.backgrounded,
-                      frameTime > max(lastAction,shareAfter) else { throw GlideError("Screen changed.") }
+                      frameTime > max(lastAction,shareAfter), -frameTime.timeIntervalSinceNow < 1.5
+                else { throw GlideError("Screen changed.") }
                 issue = actionKind == .unknown ? .unsupported : .invalidAction
                 let verticalDrag = cursor.isVerticalDrag
                 if kind == "computer.wait" || kind == "computer.sleep" {
@@ -978,7 +1035,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                         model.latestFrame.map(self.valid) == true
                     },send:{ event in
                         try await device.command(CellUseRuntime.nativeCommand(event,width:Int(size.width),height:Int(size.height)))
-                    },sleep:{ delay in try await Task.sleep(for:.seconds(delay * pace)) })
+                    },now:{ ProcessInfo.processInfo.systemUptime / pace },
+                      sleep:{ delay in try await Task.sleep(for:.seconds(delay * pace)) })
                     try Task.checkCancellation()
                     inputs += 1; lastAction = Date()
                 }

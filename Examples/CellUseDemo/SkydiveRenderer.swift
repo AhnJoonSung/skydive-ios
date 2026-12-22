@@ -9,8 +9,8 @@ struct ScreenPacing {
     private var unchanged = 0
 
     mutating func shouldRender(_ stamp: Date, urgent: Bool) -> Bool {
-        let interval = urgent ? 0.05 : (unchanged >= 3 ? 0.32 : 0.125)
-        guard stamp.timeIntervalSince(lastAttempt) >= interval else { return false }
+        let interval = unchanged >= 3 ? 0.32 : 0.125
+        guard stamp > lastAttempt, urgent || stamp.timeIntervalSince(lastAttempt) >= interval else { return false }
         lastAttempt = stamp
         return true
     }

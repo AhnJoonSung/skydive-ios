@@ -76,19 +76,16 @@ patch('Rust/DeviceHubFFI/src/protocol.rs',[
     controls.enable_input();
     emitter.input_ready()?;
     let mut cleanup = InputCleanupState::default();
+    let mut policy = capture_clock::start();
+    let mut first = true;
     let input_changed = tokio::sync::Notify::new();
     let mut follow_up = false;
     let result = 'probe: loop {'''),
-('            tokio::time::sleep(Duration::from_secs(1)).await;', '''            // Never cancel a screen read. A successful input wakes the idle
-            // wait and allows the next two captures to run back-to-back.
-            if follow_up {
-                follow_up = false;
-            } else {
-                tokio::select! {
-                    _ = input_changed.notified() => follow_up = true,
-                    _ = tokio::time::sleep(Duration::from_millis(65)) => (),
-                }
-            }'''),
+('            tokio::time::sleep(Duration::from_secs(1)).await;', ''),
+('    emitter.screenshot(screenshot, dimensions)?;', '''    // A read started before Pause must never reach a resumed stream.
+    if capture_epoch == capture_clock::epoch() {
+        emitter.screenshot(screenshot, dimensions)?;
+    }'''),
 ('''                        break 'probe Err(failure);
                     }
                 }
@@ -107,13 +104,17 @@ async fn read_probe_frame(
     screenshot_client: &mut ScreenCaptureServiceClient<Box<dyn idevice::ReadWrite>>,
     emitter: &EventEmitter,
 ) -> Result<crate::png::PngDimensions, PublicFailure> {
+    let capture_epoch = capture_clock::epoch();
     let screenshot = stage(
         SCREENSHOT_TIMEOUT,'''),
-('            let dimensions = capture_screenshot(readiness, adapter, handshake, emitter).await?;', '''            // Reuse the service between frames. Reconnect if iOS closes it.
+('            let dimensions = capture_screenshot(readiness, adapter, handshake, emitter).await?;', '''            capture_clock::wait(&mut policy, &input_changed, &mut follow_up, first).await;
+            first = false;
+            // Reuse the service between frames. Reconnect if iOS closes it.
             let dimensions = match read_probe_frame(&mut screen, emitter).await {
                 Ok(frame) => frame,
                 Err(_) => {
                     screen = open_screenshot_service(readiness, adapter, handshake).await?;
+                    capture_clock::wait(&mut policy, &input_changed, &mut follow_up, true).await;
                     read_probe_frame(&mut screen, emitter).await?
                 }
             };'''),

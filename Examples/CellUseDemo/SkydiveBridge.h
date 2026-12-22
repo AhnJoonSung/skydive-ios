@@ -7,3 +7,6 @@ uint64_t skydive_launch_begin(uint32_t target);
 int32_t skydive_launch_poll(uint64_t request, bool clear);
 bool skydive_launch_available(void);
 int32_t skydive_launch_ms(uint64_t request, bool service);
+
+// Zero parks screenshot requests until the user resumes.
+void skydive_capture_delay(uint32_t milliseconds);

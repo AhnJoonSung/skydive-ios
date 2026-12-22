@@ -35,6 +35,10 @@ import Foundation
     static func main() async {
         let renderer = SkydiveRenderer(width:64,height:128)
         let t = Date()
+        var fast = ScreenPacing()
+        precondition(fast.shouldRender(t,urgent:false))
+        precondition(!fast.shouldRender(t,urgent:true))
+        precondition(fast.shouldRender(t+0.02,urgent:true))
         var pacing = ScreenPacing()
         for i in 0..<3 {
             precondition(pacing.shouldRender(t+Double(i)*0.15,urgent:false))
