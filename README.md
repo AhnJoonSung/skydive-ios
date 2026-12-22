@@ -17,7 +17,7 @@
 Skydive lets you talk to your iPhone across apps. It shares the screen and microphone with OpenAI, then translates the assistant’s commands into taps, swipes, typing, and Home presses. Once you’ve installed and paired the app, you can unplug the Mac.
 
 > [!NOTE]
-> **Unofficial iOS client · v0.30.0 · Build 79**<br>
+> **Unofficial iOS client · v0.30.0 · Build 80**<br>
 > This independent project has no affiliation with or endorsement from OpenAI or Apple. It requires a ChatGPT account with Skydive access. The connection is experimental, and service changes can break sign-in or live sessions.
 
 ## First session
@@ -114,6 +114,14 @@ Choose **Settings → Hide reply previews** to keep reply text in Skydive. If Li
 Tap the **speech bubbles** at the top left to read, copy or share a reply. The latest 30 replies are stored in a protected file on this iPhone, excluded from backups and separate from run reports. Swipe to delete one, use the trash button to clear all, or sign out to erase history. Opening replies keeps the current session sharing. Pause first to keep past answers off the shared screen.
 
 Open **Settings → Usage & history** and choose a run. The timeline shows when a command arrived for processing, how long it spent waiting in the queue, and how long the app waited for a new screen after delivery. The scroll categories describe finger travel as a fraction of the screen (8%, 25%, or 64%). Actual list movement depends on the app. The timeline keeps the latest 512 events per run. Help and reply events record their category only.
+
+### Heat and capture pacing
+
+Build 80 slows local screenshot requests during quiet periods. Speech levels, app switches and incoming commands restore faster capture. The microphone continues streaming throughout an active session. Pause parks local screenshot requests and stops sharing. Resume requires a fresh screen. Stop ends the session.
+
+Low Power Mode and elevated temperatures reduce capture frequency. At Serious, Skydive slows down and ends sharing if the state persists for 15 seconds. Critical ends sharing on detection. Let the phone cool down and explicitly start a new session. **Settings → Usage & history** shows the peak thermal state and number of screenshots received for new sessions.
+
+Swipe timing and urgent screen pacing adapt [SkyPhone’s updates](https://github.com/anandx/skydive-ios/commit/21b75385cf1323e6c11d5cc433f9cca200e40a36). This client keeps its existing pairing flow, fixed launch targets and post-tap safety checks.
 
 ### Screen capture and microphone
 

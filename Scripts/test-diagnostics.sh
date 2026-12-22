@@ -12,6 +12,11 @@ import Foundation
         let now = ProcessInfo.processInfo.systemUptime
         d.start(at:now,tappedAt:now-1.25)
         d.firstSound()
+        d.observeHeat(.serious)
+        d.observeHeat(.fair)
+        d.captureCount(13)
+        d.captureCount(32)
+        d.captureCount(0)
         d.render(since:now,skipped:true,settleLimit:true)
         d.media(audio:20,video:30,seconds:1.25,energy:0.01)
         d.input(frames:48000,forwarded:47000,signal:true,status:-50)
@@ -36,6 +41,8 @@ import Foundation
         d.sharing(false)
         d.finish(.channelClosed)
         let r = GlideDiagnostics(directory:dir).load()!
+        precondition(r.performance?.screenshotsReceived == 19)
+        precondition(r.performance?.peakThermalState == ProcessInfo.ThermalState.serious.rawValue)
         precondition(r.phoneSetupMs == 1250 && (r.firstSoundMs ?? 0) >= 1250)
         precondition(r.performance?.audioPackets == 20 && r.performance?.videoPackets == 30 && r.performance?.signalDetected == true && r.performance?.audioSampleMs == 1250 && r.performance?.audioRestarts == 1)
         precondition(r.performance?.inputFrames == 96000 && r.performance?.deliveredFrames == 95000)

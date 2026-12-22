@@ -77,10 +77,12 @@ final class SessionPicture: NSObject, ObservableObject, @MainActor AVPictureInPi
         frames = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self, let live = self.live, live.connected else { return }
-                if self.phase.visible || self.phase == .starting || UIApplication.shared.applicationState == .active {
-                    self.render(live)
-                }
-                do { try await Task.sleep(for: .milliseconds(live.paused ? 500 : 200)) }
+                let visible = self.phase == .starting || (self.phase.visible
+                    ? self.controller?.isPictureInPictureSuspended != true
+                    : UIApplication.shared.applicationState == .active)
+                if visible { self.render(live) }
+                let interval = !visible || live.paused ? 1000 : (live.cooling ? 500 : 200)
+                do { try await Task.sleep(for: .milliseconds(interval)) }
                 catch { return }
             }
         }
